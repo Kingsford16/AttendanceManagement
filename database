@@ -1,0 +1,165 @@
+-- Create Database
+CREATE DATABASE IF NOT EXISTS ashesi_attendance_system;
+USE ashesi_attendance_system;
+
+-- Users Table
+CREATE TABLE users (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    full_name VARCHAR(100) NOT NULL,
+    email VARCHAR(150) UNIQUE NOT NULL,
+    username VARCHAR(50) UNIQUE NOT NULL,
+    user_id VARCHAR(50) UNIQUE NOT NULL,
+    role ENUM('student', 'faculty', 'intern') NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_login TIMESTAMP NULL,
+    status ENUM('active', 'inactive') DEFAULT 'active',
+    INDEX idx_email (email),
+    INDEX idx_username (username),
+    INDEX idx_role (role)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Courses Table
+CREATE TABLE courses (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    course_code VARCHAR(20) UNIQUE NOT NULL,
+    course_name VARCHAR(150) NOT NULL,
+    faculty_id INT NOT NULL,
+    description TEXT,
+    semester VARCHAR(50),
+    year INT,
+    max_students INT DEFAULT 50,
+    status ENUM('active', 'inactive', 'completed') DEFAULT 'active',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (faculty_id) REFERENCES users(id) ON DELETE CASCADE,
+    INDEX idx_faculty (faculty_id),
+    INDEX idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Faculty Interns Assignment Table
+CREATE TABLE faculty_interns (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    course_id INT NOT NULL,
+    intern_id INT NOT NULL,
+    assigned_by INT NOT NULL,
+    assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    status ENUM('active', 'inactive') DEFAULT 'active',
+    FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
+    FOREIGN KEY (intern_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (assigned_by) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE KEY unique_assignment (course_id, intern_id),
+    INDEX idx_intern (intern_id),
+    INDEX idx_course (course_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Course Requests Table (Students requesting to join courses)
+CREATE TABLE course_requests (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    course_id INT NOT NULL,
+    student_id INT NOT NULL,
+    status ENUM('pending', 'approved', 'rejected') DEFAULT 'pending',
+    requested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    processed_at TIMESTAMP NULL,
+    processed_by INT NULL,
+    notes TEXT,
+    FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
+    FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (processed_by) REFERENCES users(id) ON DELETE SET NULL,
+    UNIQUE KEY unique_request (course_id, student_id),
+    INDEX idx_status (status),
+    INDEX idx_student (student_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Enrollments Table (Approved students)
+CREATE TABLE enrollments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    course_id INT NOT NULL,
+    student_id INT NOT NULL,
+    enrolled_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    status ENUM('active', 'dropped', 'completed') DEFAULT 'active',
+    FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
+    FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE KEY unique_enrollment (course_id, student_id),
+    INDEX idx_student (student_id),
+    INDEX idx_course (course_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Sessions Table (Class sessions)
+CREATE TABLE sessions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    course_id INT NOT NULL,
+    session_date DATE NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    title VARCHAR(150),
+    location VARCHAR(100),
+    attendance_code VARCHAR(10) UNIQUE,
+    code_expires_at TIMESTAMP NULL,
+    status ENUM('scheduled', 'active', 'completed', 'cancelled') DEFAULT 'scheduled',
+    created_by INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE,
+    INDEX idx_course (course_id),
+    INDEX idx_date (session_date),
+    INDEX idx_status (status),
+    INDEX idx_code (attendance_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Attendance Table
+CREATE TABLE attendance (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    session_id INT NOT NULL,
+    student_id INT NOT NULL,
+    status ENUM('present', 'late', 'absent', 'excused') DEFAULT 'present',
+    marked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    marked_by INT NULL,
+    notes TEXT,
+    FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
+    FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (marked_by) REFERENCES users(id) ON DELETE SET NULL,
+    UNIQUE KEY unique_attendance (session_id, student_id),
+    INDEX idx_student (student_id),
+    INDEX idx_session (session_id),
+    INDEX idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Auditors Table (Observers, guest lecturers, etc.)
+CREATE TABLE auditors (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    course_id INT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    email VARCHAR(150) NOT NULL,
+    role ENUM('auditor', 'observer', 'guest_lecturer', 'visiting_scholar') NOT NULL,
+    access_level ENUM('view_only', 'can_comment', 'limited_participation', 'full_participation') DEFAULT 'view_only',
+    added_by INT NOT NULL,
+    added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    status ENUM('active', 'inactive') DEFAULT 'active',
+    FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
+    FOREIGN KEY (added_by) REFERENCES users(id) ON DELETE CASCADE,
+    INDEX idx_course (course_id),
+    INDEX idx_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Insert Sample Data
+INSERT INTO users (full_name, email, username, user_id, role, password) VALUES
+('Dr. Jane Smith', 'jane.smith@ashesi.edu.gh', 'jsmith', 'F1001', 'faculty', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi'),
+('Dr. Robert Brown', 'robert.brown@ashesi.edu.gh', 'rbrown', 'F1002', 'faculty', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi'),
+('Michael Johnson', 'michael.johnson@ashesi.edu.gh', 'mjohnson', 'I2001', 'intern', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi'),
+('Sarah Williams', 'sarah.williams@ashesi.edu.gh', 'swilliams', 'I2002', 'intern', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi'),
+('John Doe', 'john.doe@ashesi.edu.gh', 'jdoe', '12345', 'student', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi'),
+('Alice Cooper', 'alice.cooper@ashesi.edu.gh', 'acooper', '12346', 'student', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi'),
+('Bob Wilson', 'bob.wilson@ashesi.edu.gh', 'bwilson', '12347', 'student', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi');
+
+-- Sample password for all users is: password123
+
+INSERT INTO courses (course_code, course_name, faculty_id, description, semester, year) VALUES
+('CS101', 'Introduction to Computer Science', 1, 'Fundamental concepts of programming and computer science', 'Fall', 2025),
+('CS201', 'Data Structures and Algorithms', 1, 'Advanced programming concepts and algorithmic thinking', 'Fall', 2025),
+('MATH201', 'Calculus II', 2, 'Continuation of calculus concepts', 'Fall', 2025);
+
+INSERT INTO faculty_interns (course_id, intern_id, assigned_by) VALUES
+(1, 3, 1),
+(2, 3, 1),
+(3, 4, 2);
